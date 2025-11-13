@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Ulovi kvadrat — mini igra</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#0b1220;
+      --accent:#22c55e;
+      --muted:#9aa4b2;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,var(--bg),#061021);color:#e6eef6}
+    .wrap{max-width:720px;margin:40px auto;padding:24px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;box-shadow:0 6px 30px rgba(0,0,0,0.6)}
+    h1{margin:0 0 10px;font-size:20px}
+    p{margin:6px 0;color:var(--muted)}
+    .game-area{position:relative;background:#071028;border:2px dashed rgba(255,255,255,0.03);height:420px;border-radius:8px;overflow:hidden;margin-top:16px}
+    .square{position:absolute;width:60px;height:60px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#10b981);display:flex;align-items:center;justify-content:center;color:#012;cursor:pointer;user-select:none;box-shadow:0 6px 20px rgba(16,185,129,0.18)}
+    .hud{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .stat{background:rgba(255,255,255,0.03);padding:8px 12px;border-radius:8px;font-weight:600}
+    .controls{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+    button{background:#0b1220;border:1px solid rgba(255,255,255,0.03);color:#e6eef6;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button:active{transform:translateY(1px)}
+    .small{font-size:13px;color:var(--muted)}
+    footer{margin-top:14px;font-size:13px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Ulovi kvadrat — 30s izazov</h1>
+    <p class="small">Klikni kvadrat svaki put kada se pojavi. Pritisni <strong>Start</strong> za početak.</p>
+
+    <div class="hud">
+      <div class="stat">Vrijeme: <span id="time">30</span>s</div>
+      <div class="stat">Poeni: <span id="score">0</span></div>
+      <div class="stat">Najbolje: <span id="best">0</span></div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">Start</button>
+      <button id="resetBtn">Reset</button>
+      <label class="small" style="margin-left:8px">
+        Brzina:
+        <select id="speed">
+          <option value="1000">Sporo</option>
+          <option value="700" selected>Srednje</option>
+          <option value="400">Brzo</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="game-area" id="area" aria-live="polite">
+      <!-- kvadrat se dodaje dinamički -->
+    </div>
+
+    <footer>Napomena: igra radi offline u browseru. Kopiraj ovu datoteku kao <code>index.html</code> i postavi na GitHub.</footer>
+  </div>
+
+  <script>
+    (function(){
+      const area = document.getElementById('area');
+      const startBtn = document.getElementById('startBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const timeEl = document.getElementById('time');
+      const scoreEl = document.getElementById('score');
+      const bestEl = document.getElementById('best');
+      const speedSelect = document.getElementById('speed');
+
+      let score = 0;
+      let best = Number(localStorage.getItem('ug_best') || 0);
+      bestEl.textContent = best;
+      let intervalId = null;
+      let moveTimer = null;
+      let timeLeft = 30;
+      let running = false;
+
+      function rand(min, max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+      function makeSquare(){
+        // ukloni prethodni
+        const old = area.querySelector('.square');
+        if(old) old.remove();
+
+        const s = document.createElement('div');
+        s.className = 'square';
+        s.tabIndex = 0;
+        s.textContent = '✓';
+        const areaRect = area.getBoundingClientRect();
+        const size = Math.max(40, Math.min(90, Math.floor(areaRect.width/12)));
+        s.style.width = size + 'px';
+        s.style.height = size + 'px';
+        const maxX = Math.max(0, areaRect.width - size);
+        const maxY = Math.max(0, areaRect.height - size);
+        const x = rand(0, Math.floor(maxX));
+        const y = rand(0, Math.floor(maxY));
+        s.style.left = x + 'px';
+        s.style.top = y + 'px';
+
+        s.addEventListener('click', () => {
+          // klik — +1 i odmah premjesti
+          score++;
+          scoreEl.textContent = score;
+          // blagi vizualni feedback
+          s.style.transform = 'scale(0.92)';
+          setTimeout(()=> s.style.transform = '', 120);
+          // premjesti odmah (reset timer)
+          scheduleMove(true);
+        });
+
+        area.appendChild(s);
+      }
+
+      function scheduleMove(now=false){
+        // premjesti odmah ili restartaj timer
+        const delay = Number(speedSelect.value);
+        if(moveTimer) clearTimeout(moveTimer);
+        if(now) {
+          makeSquare();
+        }
+        moveTimer = setTimeout(()=> {
+          makeSquare();
+          scheduleMove(false);
+        }, delay);
+      }
+
+      function startGame(){
+        if(running) return;
+        running = true;
+        score = 0;
+        timeLeft = 30;
+        scoreEl.textContent = score;
+        timeEl.textContent = timeLeft;
+        startBtn.textContent = 'Igra u toku...';
+        startBtn.disabled = true;
+        scheduleMove(true);
+
+        intervalId = setInterval(()=>{
+          timeLeft--;
+          timeEl.textContent = timeLeft;
+          if(timeLeft <= 0){
+            endGame();
+          }
+        }, 1000);
+      }
+
+      function endGame(){
+        running = false;
+        startBtn.textContent = 'Start';
+        startBtn.disabled = false;
+        if(intervalId) { clearInterval(intervalId); intervalId = null; }
+        if(moveTimer){ clearTimeout(moveTimer); moveTimer = null; }
+        const sq = area.querySelector('.square');
+        if(sq) sq.remove();
+
+        if(score > best){
+          best = score;
+          localStorage.setItem('ug_best', String(best));
+          bestEl.textContent = best;
+        }
+
+        // poruka (kratka)
+        alert('Kraj igre! Osvojio si ' + score + ' poena.');
+      }
+
+      function resetAll(){
+        if(intervalId) { clearInterval(intervalId); intervalId = null; }
+        if(moveTimer){ clearTimeout(moveTimer); moveTimer = null; }
+        const sq = area.querySelector('.square'); if(sq) sq.remove();
+        score = 0; timeLeft = 30; running = false;
+        scoreEl.textContent = score;
+        timeEl.textContent = timeLeft;
+        startBtn.textContent = 'Start';
+        startBtn.disabled = false;
+      }
+
+      // veza na dugmad
+      startBtn.addEventListener('click', startGame);
+      resetBtn.addEventListener('click', resetAll);
+      // promjena brzine dok igraš se odmah primjenjuje
+      speedSelect.addEventListener('change', ()=> {
+        if(running) scheduleMove(false);
+      });
+
+      // učitaj najbolji iz localStorage
+      window.addEventListener('resize', ()=> { if(running) scheduleMove(false); });
+    })();
+  </script>
+</body>
+</html>
